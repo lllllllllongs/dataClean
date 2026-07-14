@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL -> Novel</title>
+<style>
+:root { --bg: #0f1117; --card: #1a1d27; --border: #2a2d3a; --text: #e1e4e8; --muted: #8b949e; --accent: #58a6ff; --green: #3fb950; --red: #f85149; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); min-height:100vh; }
+header { background: var(--card); border-bottom:1px solid var(--border); padding:14px 24px; display:flex; align-items:center; justify-content:space-between; }
+header h1 { font-size:17px; font-weight:600; }
+main { display:flex; height:calc(100vh - 53px); }
+.sidebar { width:260px; background:var(--card); border-right:1px solid var(--border); overflow-y:auto; padding:16px; flex-shrink:0; }
+.sidebar h3 { font-size:12px; color:var(--muted); margin-bottom:10px; }
+.sidebar .task { padding:8px 10px; border-radius:6px; margin-bottom:4px; cursor:pointer; border:1px solid transparent; font-size:12px; }
+.sidebar .task:hover { background:#222639; }
+.sidebar .task.active { background:#1f2940; border-color:var(--accent); }
+.sidebar .task .t-title { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sidebar .task .t-meta { font-size:10px; color:var(--muted); margin-top:2px; }
+.sidebar .task .t-status { font-size:9px; padding:1px 6px; border-radius:6px; }
+.sidebar .task .t-status.done { background:#1a3c22; color:var(--green); }
+.sidebar .task .t-status.failed { background:#3c1a1a; color:var(--red); }
+.sidebar .task .t-status.running { background:#3c3010; color:#d2991d; }
+.content { flex:1; overflow-y:auto; padding:32px 40px; }
+.input-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:20px 24px; max-width:700px; margin-bottom:20px; }
+.input-card label { font-size:13px; font-weight:500; margin-bottom:6px; display:block; }
+.input-card .hint { font-size:11px; color:var(--muted); margin-bottom:10px; }
+.input-card .row { display:flex; gap:10px; }
+.input-card input[type=text] { flex:1; background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px 14px; color:var(--text); font-size:14px; outline:none; }
+.input-card input[type=text]:focus { border-color:var(--accent); }
+.input-card button { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:10px 24px; font-size:14px; cursor:pointer; white-space:nowrap; }
+.input-card button:hover { opacity:.9; }
+.input-card button:disabled { opacity:.5; cursor:not-allowed; }
+.progress { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px 20px; max-width:700px; margin-bottom:20px; display:none; }
+.progress .bar-bg { height:5px; background:#2a2d3a; border-radius:3px; margin:8px 0; overflow:hidden; }
+.progress .bar-fill { height:100%; border-radius:3px; transition:width .4s; }
+.progress .msg { font-size:13px; color:var(--muted); }
+.error-box { background:#3c1a1a; border:1px solid var(--red); border-radius:8px; padding:14px; max-width:700px; margin-bottom:16px; display:none; }
+.error-box .e-title { font-size:13px; color:var(--red); font-weight:600; }
+.error-box .e-body { font-size:12px; color:#f0a0a0; margin-top:4px; }
+.result { display:none; }
+.result .result-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+.result .result-header h2 { font-size:18px; }
+.result .result-header .actions { display:flex; gap:8px; }
+.result .actions button { background:#2a2d3a; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 14px; font-size:12px; cursor:pointer; }
+.result .actions button:hover { background:#3a3d4a; }
+.result .actions button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+.novel-text { font-size:15px; line-height:2; max-width:750px; }
+.novel-text h1 { font-size:22px; margin-bottom:20px; text-align:center; }
+.novel-text p { margin:12px 0; text-indent:2em; }
+.empty { text-align:center; padding:60px 20px; color:var(--muted); }
+.empty .icon { font-size:48px; margin-bottom:12px; }
+@media (max-width:800px) { .sidebar { display:none; } .content { padding:16px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📖 URL → 小说生成器</h1>
+  <span style="font-size:12px;color:var(--muted)">视频/文章 → 网文小说</span>
+</header>
+
+<main>
+  <aside class="sidebar" id="sidebar">
+    <h3>📋 历史</h3>
+    <div id="history-list"></div>
+  </aside>
+
+  <section class="content">
+    <div class="input-card">
+      <label>粘贴视频或文章链接</label>
+      <div class="hint">B站 / YouTube / 抖音 / 小红书 / 公众号 / 新闻 — 自动检测类型</div>
+      <div class="row">
+        <input type="text" id="url-input" placeholder="https://www.bilibili.com/video/av...">
+        <button id="submit-btn" onclick="doConvert()">⚡ 生成小说</button>
+      </div>
+    </div>
+
+    <div class="error-box" id="error-box">
+      <div class="e-title" id="error-title"></div>
+      <div class="e-body" id="error-body"></div>
+    </div>
+
+    <div class="progress" id="progress">
+      <div class="msg" id="progress-msg">准备中...</div>
+      <div class="bar-bg"><div class="bar-fill" id="progress-bar" style="width:0%"></div></div>
+    </div>
+
+    <div id="empty-state" class="empty">
+      <div class="icon">📖</div>
+      <div>粘贴视频或文章链接，AI 自动生成网文小说</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:8px;">人物动作、形象描写、场景氛围 — 一篇完整的小说章节</div>
+    </div>
+
+    <div class="result" id="result">
+      <div class="result-header">
+        <h2 id="result-title"></h2>
+        <div class="actions">
+          <button onclick="copyNovel()">📋 复制</button>
+          <button class="primary" id="download-btn" onclick="downloadNovel()">⬇ 下载 .txt</button>
+        </div>
+      </div>
+      <div class="novel-text" id="novel-content"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+let currentTask = null;
+let pollTimer = null;
+let currentNovel = "";
+
+async function doConvert() {
+  const url = document.getElementById('url-input').value.trim();
+  if (!url) return;
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('result').style.display = 'none';
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('progress').style.display = 'block';
+  document.getElementById('submit-btn').disabled = true;
+  updateProgress(5, 'Connecting...');
+  try {
+    const resp = await fetch('/api/convert', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url}) });
+    const data = await resp.json();
+    if (data.error) { showError('Error', data.error); return; }
+    currentTask = data.task_id;
+    if (data.cached) {
+      updateProgress(100, 'Loaded from cache');
+      loadResult(currentTask);
+    } else { startPolling(currentTask); }
+  } catch(e) { showError('Network Error', e.message); }
+}
+
+function startPolling(vid) {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const r = await fetch('/api/status/' + vid);
+      const s = await r.json();
+      updateProgress(s.progress||0, s.message||'');
+      if (s.status === 'done') {
+        clearInterval(pollTimer);
+        document.getElementById('submit-btn').disabled = false;
+        document.getElementById('progress').style.display = 'none';
+        loadResult(vid);
+        loadHistory();
+      } else if (s.status === 'failed') {
+        clearInterval(pollTimer);
+        document.getElementById('submit-btn').disabled = false;
+        document.getElementById('progress').style.display = 'none';
+        showError('Generation Failed', s.message || 'Cannot process this URL.');
+      }
+    } catch(e) {}
+  }, 2000);
+}
+
+function updateProgress(pct, msg) {
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-bar').style.background = pct >= 100 ? 'var(--green)' : 'var(--accent)';
+  document.getElementById('progress-msg').textContent = msg;
+}
+
+function showError(title, body) {
+  document.getElementById('error-box').style.display = 'block';
+  document.getElementById('error-title').textContent = title;
+  document.getElementById('error-body').textContent = body;
+}
+
+async function loadResult(vid) {
+  try {
+    const r = await fetch('/api/result/' + vid);
+    const d = await r.json();
+    if (d.error) { showError('Error', d.error); return; }
+    document.getElementById('error-box').style.display = 'none';
+    document.getElementById('result').style.display = 'block';
+    document.getElementById('result-title').textContent = d.title || 'Generated Novel';
+    currentNovel = d.novel || '';
+    document.getElementById('novel-content').innerHTML = renderNovel(currentNovel);
+    document.getElementById('download-btn').onclick = () => { window.open('/api/download/' + vid); };
+    currentTask = vid;
+  } catch(e) { showError('Error', e.message); }
+}
+
+function renderNovel(text) {
+  if (!text) return '<p style="color:var(--muted)">No content</p>';
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
+    .replace(/\n\n/g,'</p><p>')
+    .replace(/^(?!<h1|<p)(.+)$/gm,'<p>$1</p>')
+    .replace(/<p><\/p>/g,'');
+}
+
+async function copyNovel() {
+  await navigator.clipboard.writeText(currentNovel);
+  alert('已复制到剪贴板');
+}
+
+function downloadNovel() {
+  if (currentTask) window.open('/api/download/' + currentTask);
+}
+
+async function loadHistory() {
+  try {
+    const r = await fetch('/api/history');
+    const tasks = await r.json();
+    document.getElementById('history-list').innerHTML = tasks.map(t =>
+      '<div class="task'+(currentTask===t.id?' active':'')+'" onclick="loadResult(\''+t.id+'\')">'+
+        '<div class="t-title">'+((t.title||t.url||'').slice(0,30))+'</div>'+
+        '<div class="t-meta"><span class="t-status '+t.status+'">'+t.status+'</span> '+ (t.source||'web')+'</div>'+
+      '</div>'
+    ).join('') || '<div style="color:var(--muted);font-size:12px;">暂无历史</div>';
+  } catch(e) {}
+}
+
+loadHistory();
+</script>
+</body>
+</html>
